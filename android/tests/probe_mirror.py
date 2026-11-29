@@ -54,6 +54,7 @@ with tempfile.TemporaryDirectory() as directory:
     certs = subprocess.check_output([str(sdk / 'apksigner'), 'verify', '--print-certs', str(apk)], text=True, stderr=subprocess.STDOUT)
     expected = f'Signer #1 certificate SHA-256 digest: {CERT}'
     if expected not in certs or 'Signer #2' in certs:
+        print('apksigner verification details:', certs)
         raise ValueError('APK cryptographic signature or certificate mismatch')
     badging = subprocess.check_output([str(sdk / 'aapt'), 'dump', 'badging', str(apk)], text=True)
     first = badging.splitlines()[0]
