@@ -12,36 +12,60 @@ system document picker. The home page offers mesh detail (using the same four
 LOD values as Windows BuffStrap), texture quality and FRM quality presets. The
 texture control selects low quality, **not removal of all textures**.
 
-### Experimental root access
+### Testing FastFlags without root (Android 11+)
 
-Ordinary app sandboxing prevents this app from writing Roblox's private files.
-On a rooted device, opt in under Settings → FastFlag access. When launching,
-BuffStrap requests `su`, saves the previous file once, force-stops Roblox, and
-writes `ClientAppSettings.json` under
-`/data/user/<current-user>/com.roblox.client/files/exe/ClientSettings/`. It
-keeps the target owned by Roblox and restores the SELinux label. Use **Restore
-original file** before uninstalling BuffStrap or disabling root if you want to
-undo the change. Restore replaces subsequent changes to that file. Disabling
-the switch alone stops future writes; it does not undo a previous one.
+The previous test build only supported root; it cannot work on an unrooted phone.
+This build adds an **experimental Shizuku shared-file test**:
 
-**Writing a file is not proof that Roblox loads it.** This path is reported by
-community members, but reports conflict on whether current Android Roblox builds
-read it. No physical-device test has been performed here. Roblox's
-[official allowlist](https://devforum.roblox.com/t/allowlist-for-local-client-configuration-via-fast-flags/3966569)
-can change, and non-allowlisted flags are ignored. Roblox may change the path or
-behavior. Root may present security and stability risks. If the root operation
-fails, BuffStrap reports the error and does not launch Roblox; disable root mode
-to launch normally. The experimental method does not patch or re-sign Roblox.
-Shizuku is **not implemented**: its normal shell identity does not have root
-access to the private path. Some community launchers claim a different
-`/data/local/tmp/ClientAppSettings.json` path works through Shizuku, but this is
-not independently verified here and it is not used by BuffStrap.
+1. Install [Shizuku](https://shizuku.rikka.app/) from its official source.
+   Enable Developer options and wireless debugging, pair inside Shizuku and press
+   Start. [Official setup guide](https://shizuku.rikka.app/guide/setup/).
+   You normally need to start it again after a reboot.
+2. In BuffStrap, choose Settings → FastFlag access → Shizuku shared file.
+   Authorize BuffStrap when Shizuku asks. You can select No access to launch
+   normally without flags.
+3. Add flags or enable the gray-sky test flag. Use **Test write without
+   launching**, then launch Roblox. The write result confirms the JSON was read
+   back from disk; it does not verify that Roblox reads or applies it.
+4. Try the JSON formats (preserve types, strings, native booleans/integers).
+   These are three payload variations for the **same path**, not three proven
+   Roblox mechanisms. Compare the same experience after a full Roblox restart.
+5. Before uninstalling BuffStrap, select the method you used and tap Restore.
+   Switching methods or disabling them does not undo previous writes.
 
-Research: [Roblox allowlist](https://devforum.roblox.com/t/allowlist-for-local-client-configuration-via-fast-flags/3966569),
-[community Android path and conflicting report](https://devforum.roblox.com/t/fast-flags-clientappsettingsjson-folder-locations-for-most-os-eg-windows-macos-android-and-ios/3180597),
-[community launcher describing Shizuku and root](https://github.com/al1n04ka/S-DroidStraps).
-Other Windows-only features including client installation, mods, desktop
-integrations and account sessions remain unimplemented.
+This mode uses the official Shizuku UserService API and writes
+`/data/local/tmp/ClientAppSettings.json` using the shell identity. It force-stops
+Roblox for the current Android user. The file is shared with other tools; the
+first write backs up an existing file and its mode. Restore refuses to overwrite
+a file that another tool changed in the meantime. Existing files owned by a
+different UID are not replaced. Failures may require manual recovery using a
+shell; don't use the mode if you are uncomfortable with that. The fixed backup
+and metadata are stored alongside the file. Do not share your JSON if it contains
+sensitive information.
+
+### Optional root method
+
+Root is optional and does **not** work unless the phone is rooted and a root
+manager grants permission. It writes to
+`/data/user/<current-user>/com.roblox.client/files/exe/ClientSettings/` and
+backs up the previous file. Use that method's Restore button before uninstalling.
+
+**Neither method has been tested on a physical device.** Community launchers
+claim the shared path works, but reports conflict about whether current Roblox
+Android builds load local FastFlags at all. Roblox's
+[allowlist](https://devforum.roblox.com/t/allowlist-for-local-client-configuration-via-fast-flags/3966569)
+can change, and unsupported flags are ignored. These methods do not circumvent
+Roblox's allowlist or patch the APK. Roblox may change the path or behavior.
+Sources: [community private path and conflicting report](https://devforum.roblox.com/t/fast-flags-clientappsettingsjson-folder-locations-for-most-os-eg-windows-macos-android-and-ios/3180597),
+[community shared-path launcher](https://github.com/al1n04ka/S-DroidStraps),
+[official Shizuku API and shell limitations](https://github.com/RikkaApps/Shizuku-API).
+
+Roblox must be installed as an Android package to launch. BuffStrap opens the
+store when it is missing; no verified direct official APK download source is
+implemented. Installing a package and its launcher icon are separate: a launcher
+may let you hide the icon, but BuffStrap cannot guarantee that on all devices.
+Windows-only features including client installation, mods, desktop integrations
+and account sessions remain unimplemented.
 
 ## Build and releases
 

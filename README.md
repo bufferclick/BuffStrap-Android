@@ -18,8 +18,8 @@ A Roblox bootstrapper based on [Fishstrap](https://github.com/fishstrap/fishstra
 
 The `android/` project builds a phone-adapted BuffStrap launcher that opens the
 installed Roblox app and saves favorite experiences. Its local FastFlag editor
-can import and export JSON. An opt-in, experimental root method attempts to write
-the Roblox settings file; it is unverified on current devices and Roblox may ignore it. See [android/README.md](android/README.md)
+can import and export JSON. Experimental Shizuku and root methods attempt to write
+settings files; neither is verified on current devices and Roblox may ignore them. See [android/README.md](android/README.md)
 for limitations, build instructions and release-signing setup.
 
 ## Install

@@ -4,6 +4,14 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.ComponentName;
+import android.content.ServiceConnection;
+import android.content.pm.PackageManager;
+import android.os.IBinder;
+import android.os.Handler;
+import android.os.Looper;
+import java.util.concurrent.atomic.AtomicBoolean;
+import rikka.shizuku.Shizuku;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.Color;
@@ -38,12 +46,23 @@ public class MainActivity extends Activity {
     private SharedPreferences prefs;
     private LinearLayout page;
     private String screen = "home";
+    private Runnable pendingShizuku;
+    private final Shizuku.OnRequestPermissionResultListener permissionListener = (code, result) -> {
+        if (code != 101) return;
+        Runnable operation = pendingShizuku; pendingShizuku = null;
+        if (result == PackageManager.PERMISSION_GRANTED && operation != null) operation.run();
+        else message("Shizuku permission denied", "Allow BuffStrap in Shizuku to use this method, or select No access to launch Roblox normally.");
+    };
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         prefs = getSharedPreferences("buffstrap", MODE_PRIVATE);
+        // Older builds only had a root switch. Do not keep requesting root on non-root phones.
+        if (!prefs.contains("access_method_v2")) prefs.edit().putString("access_method_v2", "none").apply();
+        Shizuku.addRequestPermissionResultListener(permissionListener);
         showHome();
     }
+    @Override protected void onDestroy() { Shizuku.removeRequestPermissionResultListener(permissionListener); super.onDestroy(); }
     private int dp(float n) { return (int)(n * getResources().getDisplayMetrics().density + .5f); }
     private GradientDrawable shape(int color, int stroke) {
         GradientDrawable d = new GradientDrawable(); d.setColor(color); d.setCornerRadius(dp(8));
@@ -89,7 +108,7 @@ public class MainActivity extends Activity {
         action("Launch Roblox", "Open the installed Roblox app", "➜", this::launchRoblox);
         action("Configure settings", "FastFlags and Android information", "⚙", this::showSettings);
         action("Favorites", "Save and open Roblox experiences", "☆", this::showFavorites);
-        note("Presets are experimental. They write FastFlags only if the optional root method is enabled; Roblox may ignore them.");
+        note("Presets are experimental. Choose an access method in settings; writing flags does not prove Roblox accepts them.");
         TextView presets = text("Graphics presets", 20, TEXT); presets.setTypeface(null, Typeface.BOLD); page.addView(presets); gap(8);
         presetSlider("Mesh detail", "Same four LOD distances as Windows BuffStrap", 0, 3, 3, "mesh");
         presetSlider("Texture quality", "0 = lowest, 3 = highest; this does not remove all textures", 0, 3, 1, "texture");
@@ -113,14 +132,14 @@ public class MainActivity extends Activity {
     private void showSettings() {
         root("Settings", "Configure your Android companion");
         action("FastFlag editor", "Manage and export a local JSON list", "⚑", this::showFlags);
-        action("FastFlag access", "Optional root setup and restore", "⚿", this::showAccess);
+        action("FastFlag access", "Choose a test method and restore", "⚿", this::showAccess);
         action("About", "Version and Android compatibility", "ⓘ", this::showAbout);
         note("Windows-only features such as client installation, mods, account sessions, Discord integration and Roblox settings cannot be controlled from this app on Android.");
     }
     private void showAbout() {
         root("About", "BuffStrap for Android · " + getVersion());
         note("Made by Buffer. BuffStrap is based on Fishstrap and Bloxstrap and is not affiliated with Roblox Corporation.");
-        note("Android isolates each app's data. Optional root access can write a ClientAppSettings.json file, but whether Roblox reads it or honors any flag is not verified. Roblox controls sign-in and updates.");
+        note("Android isolates each app's data. Optional Shizuku or root access can try writing ClientAppSettings.json, but whether Roblox reads it or honors any flag is not verified. Roblox controls sign-in and updates.");
         action("Project on GitHub", "Source, releases and issues", "↗", () -> openUri(Uri.parse("https://github.com/bufferclick/BuffStrap-Android")));
     }
     private JSONObject flags() {
@@ -129,7 +148,7 @@ public class MainActivity extends Activity {
     private void saveFlags(JSONObject flags) { prefs.edit().putString("flags", flags.toString()).apply(); }
     private void showFlags() {
         root("FastFlag editor", "Stored locally in BuffStrap");
-        note("The editor saves locally. Enable the experimental root method in FastFlag access to attempt writing these flags when launching. Roblox may ignore the file or flags."); gap(6);
+        note("The editor saves locally. Select an experimental method in FastFlag access to attempt writing these flags when launching. Roblox may ignore the file or flags."); gap(6);
         action("Add FastFlag", "Enter a name and value", "+", () -> editFlag(null));
         action("Import JSON", "Replace this list with a JSON object", "↓", this::importFlags);
         action("Export JSON", "Save the current list to a file", "↑", this::exportFlags);
@@ -169,26 +188,101 @@ public class MainActivity extends Activity {
             saveFlags(f);
         } catch (Exception e) { message("Could not save preset", e.getMessage()); }
     }
-    private void showAccess() {
-        root("FastFlag access", "Experimental · root only");
-        note("Root can write the private ClientSettings file for the current Android user. Community reports disagree about whether current Roblox Android builds read it. Roblox's allowlist and updates may prevent any effect. Shizuku and patched APKs are not supported.");
-        boolean enabled = prefs.getBoolean("root_flags", false);
-        action(enabled ? "Root method: enabled" : "Root method: disabled", enabled ? "Tap to disable future writes" : "Tap to opt in", "⚿", () -> {
-            if (enabled) { prefs.edit().putBoolean("root_flags", false).apply(); showAccess(); }
-            else new AlertDialog.Builder(this).setTitle("Enable experimental root method?").setMessage("On launch, BuffStrap will request root, back up any existing ClientAppSettings.json, force-stop Roblox and replace that file. This can disrupt Roblox. It does not guarantee the flags work. Use Restore to undo it.").setNegativeButton("Cancel", null).setPositiveButton("Enable", (d,w) -> { prefs.edit().putBoolean("root_flags", true).apply(); showAccess(); }).show();
-        });
-        action("Restore original file", "Undo the root file change and disable root writes", "↶", () -> new AlertDialog.Builder(this).setTitle("Restore original file?").setMessage("Roblox will be force-stopped. This restores the file backed up before BuffStrap's first write, or removes the file BuffStrap created. Later changes to this file will be lost.").setNegativeButton("Cancel", null).setPositiveButton("Restore", (d,w) -> rootTask(true, null)).show());
+    private String accessMethod() { return prefs.getString("access_method_v2", "none"); }
+    private String methodName(String method) {
+        if (method.equals("shizuku")) return "Shizuku shared file";
+        if (method.equals("root")) return "Root private file";
+        return "No access / normal launch";
     }
-    private void beforeLaunch(Runnable launch) {
-        if (!prefs.getBoolean("root_flags", false)) { launch.run(); return; }
-        rootTask(false, launch);
+    private void showAccess() {
+        root("FastFlag access", "Experimental methods and diagnostics");
+        note("Your previous version required root. For phones without root, install and start Shizuku with wireless debugging, then select Shizuku shared file. No root is needed. Roblox may still ignore the file or flags.");
+        action("Access method: " + methodName(accessMethod()), "Choose one method; never applied silently", "⚿", this::chooseAccess);
+        action("Shizuku setup guide", "Install, pair and start on Android 11+", "↗", () -> openUri(Uri.parse("https://shizuku.rikka.app/guide/setup/")));
+        action("JSON test format: " + prefs.getString("flag_format", "preserve"), "Preserve types, all strings or native booleans/integers", "⚑", this::chooseFormat);
+        action("Gray sky test flag", "Add or remove FFlagDebugSkyGray for a visible test", "☁", this::graySkyTest);
+        action("Test write without launching", "Attempts selected method and reports read-back", "✓", () -> applyMethod(null));
+        action("Restore / remove test file", "Undo changes made by selected method", "↶", this::confirmRestore);
+        note("Shizuku uses the shared /data/local/tmp file; other tools can use it too. A backup is kept before the first write. Root uses Roblox's private file. The three JSON formats are different payload tests, not three different file paths. Nothing here bypasses Roblox's allowlist.");
+    }
+    private void chooseAccess() {
+        String[] names = {"No access / normal launch", "Shizuku shared file (no root)", "Root private file"};
+        new AlertDialog.Builder(this).setTitle("Choose access method").setItems(names, (d, which) -> {
+            if (which == 0) { prefs.edit().putString("access_method_v2", "none").apply(); showAccess(); return; }
+            String method = which == 1 ? "shizuku" : "root";
+            String details = which == 1 ? "Requires Shizuku running via wireless debugging. BuffStrap will back up and replace /data/local/tmp/ClientAppSettings.json, a shared file that other apps may also use, and force-stop Roblox. Roblox may not read it. Restore it before uninstalling BuffStrap." : "Requires an actually rooted phone with a root manager. BuffStrap will back up and replace Roblox's private ClientAppSettings.json and force-stop Roblox. Roblox may not read it.";
+            new AlertDialog.Builder(this).setTitle("Enable experimental method?").setMessage(details).setNegativeButton("Cancel", null).setPositiveButton("Enable", (dd,w) -> { prefs.edit().putString("access_method_v2", method).apply(); showAccess(); }).show();
+        }).show();
+    }
+    private void chooseFormat() {
+        String[] names = {"Preserve imported JSON types", "All values as strings", "Native booleans and integers by flag prefix"};
+        String[] values = {"preserve", "strings", "native"};
+        new AlertDialog.Builder(this).setTitle("JSON format (same destination)").setItems(names, (d, which) -> { prefs.edit().putString("flag_format", values[which]).apply(); showAccess(); }).show();
+    }
+    private void graySkyTest() {
+        JSONObject f = flags(); boolean active = f.has("FFlagDebugSkyGray");
+        new AlertDialog.Builder(this).setTitle("Gray sky test").setMessage(active ? "Remove FFlagDebugSkyGray from your saved list?" : "Add FFlagDebugSkyGray=True to your saved list? Roblox may ignore it or it may not visibly affect your chosen experience.").setNegativeButton("Cancel", null).setPositiveButton(active ? "Remove" : "Add", (d,w) -> {
+            try { if (active) f.remove("FFlagDebugSkyGray"); else f.put("FFlagDebugSkyGray", "True"); saveFlags(f); showAccess(); } catch (Exception e) { message("Could not save", e.getMessage()); }
+        }).show();
+    }
+    private void confirmRestore() {
+        String method = accessMethod();
+        if (method.equals("none")) { message("Choose a method", "Select the method you previously used, then choose Restore. Disabling a method does not undo its file changes."); return; }
+        new AlertDialog.Builder(this).setTitle("Restore original file?").setMessage("Roblox may be force-stopped. The " + methodName(method) + " backup will be restored, or the file BuffStrap created removed. Changes made by another tool may prevent automatic restore.").setNegativeButton("Cancel", null).setPositiveButton("Restore", (d,w) -> { if (method.equals("root")) rootTask(true, null); else shizukuTask(true, null); }).show();
+    }
+    private void beforeLaunch(Runnable launch) { if (accessMethod().equals("none")) launch.run(); else applyMethod(launch); }
+    private void applyMethod(Runnable launch) {
+        if (accessMethod().equals("root")) rootTask(false, launch);
+        else if (accessMethod().equals("shizuku")) shizukuTask(false, launch);
+        else message("Choose an access method", "Select Shizuku or root first. No access mode only saves flags inside BuffStrap.");
+    }
+    private void shizukuTask(boolean restore, Runnable launch) {
+        try {
+            if (!Shizuku.pingBinder()) { message("Start Shizuku first", "Install Shizuku and start it via wireless debugging. Then return here and try again. Open the setup guide for instructions. You can select No access to launch Roblox normally."); return; }
+            if (Shizuku.isPreV11()) { message("Shizuku is too old", "Please update Shizuku and start it again."); return; }
+            if (Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
+                if (Shizuku.shouldShowRequestPermissionRationale()) { message("Shizuku permission denied", "Open Shizuku and grant BuffStrap permission, then try again."); return; }
+                pendingShizuku = () -> shizukuTask(restore, launch); Shizuku.requestPermission(101); return;
+            }
+            String json = FlagFormats.encode(flags(), prefs.getString("flag_format", "preserve"));
+            if (json.getBytes(StandardCharsets.UTF_8).length > 65536) { message("Too many flags", "Shizuku tests support at most 64 KB of JSON."); return; }
+            AlertDialog progress = new AlertDialog.Builder(this).setTitle("Shizuku").setMessage("Connecting to the Shizuku service…").setCancelable(false).create(); progress.show();
+            Handler handler = new Handler(Looper.getMainLooper()); AtomicBoolean done = new AtomicBoolean(false);
+            Shizuku.UserServiceArgs args = new Shizuku.UserServiceArgs(new ComponentName(getPackageName(), ShizukuFlagService.class.getName())).processNameSuffix("flagservice").daemon(false).version(1);
+            ServiceConnection connection = new ServiceConnection() {
+                @Override public void onServiceConnected(ComponentName name, IBinder binder) {
+                    if (done.get()) return;
+                    new Thread(() -> {
+                        String response;
+                        try { IFlagService service = IFlagService.Stub.asInterface(binder); response = restore ? service.restore(android.os.Process.myUid()/100000) : service.apply(json, android.os.Process.myUid()/100000); }
+                        catch (Exception e) { response = "ERROR: " + e.getMessage(); }
+                        String result = response;
+                        handler.post(() -> {
+                            if (!done.compareAndSet(false, true)) return;
+                            try { Shizuku.unbindUserService(args, this, true); } catch (Exception ignored) {}
+                            progress.dismiss();
+                            if (result == null || result.startsWith("ERROR:")) message("Shizuku operation failed", (result == null ? "No response from Shizuku." : result) + "\n\nRoblox was not launched. Select No access to launch normally.");
+                            else if (restore) message("Restore", result);
+                            else if (launch != null) { Toast.makeText(MainActivity.this, "File written; Roblox may ignore it.", Toast.LENGTH_LONG).show(); launch.run(); }
+                            else message("Write test result", result);
+                        });
+                    }).start();
+                }
+                @Override public void onServiceDisconnected(ComponentName name) {}
+            };
+            try { Shizuku.bindUserService(args, connection); }
+            catch (Exception e) { progress.dismiss(); message("Shizuku connection failed", String.valueOf(e.getMessage())); return; }
+            handler.postDelayed(() -> { if (done.compareAndSet(false, true)) { try { Shizuku.unbindUserService(args, connection, true); } catch (Exception ignored) {} progress.dismiss(); message("Shizuku timed out", "Check that Shizuku is running and BuffStrap is allowed. Roblox was not launched."); } }, 45000);
+        } catch (Exception e) { message("Shizuku unavailable", String.valueOf(e.getMessage())); }
     }
     private void rootTask(boolean restore, Runnable launch) {
         AlertDialog progress = new AlertDialog.Builder(this).setTitle(restore ? "Restoring" : "Writing FastFlags").setMessage("Waiting for root access. Check your root manager for a permission prompt.").setCancelable(false).create(); progress.show();
-        String json = flags().toString();
+        String json;
+        try { json = FlagFormats.encode(flags(), prefs.getString("flag_format", "preserve")); }
+        catch (Exception e) { progress.dismiss(); message("Invalid flags", String.valueOf(e.getMessage())); return; }
         new Thread(() -> {
-            try { String result = restore ? RootFlags.restore() : RootFlags.apply(json); runOnUiThread(() -> { progress.dismiss(); if (restore) { prefs.edit().putBoolean("root_flags", false).apply(); message("Restore", result); showAccess(); } else { Toast.makeText(this, result, Toast.LENGTH_LONG).show(); launch.run(); } }); }
-            catch (Exception e) { runOnUiThread(() -> { progress.dismiss(); message("Root operation failed", (e.getMessage() == null ? "Could not access root." : e.getMessage()) + "\n\nRoblox was not launched. Disable the root method to launch without it."); }); }
+            try { String result = restore ? RootFlags.restore() : RootFlags.apply(json); runOnUiThread(() -> { progress.dismiss(); if (restore) { prefs.edit().putString("access_method_v2", "none").apply(); message("Restore", result); showAccess(); } else if (launch != null) { Toast.makeText(this, result, Toast.LENGTH_LONG).show(); launch.run(); } else message("Write test result", result); }); }
+            catch (Exception e) { runOnUiThread(() -> { progress.dismiss(); message("Root operation failed", (e.getMessage() == null ? "Could not access root." : e.getMessage()) + "\n\nRoblox was not launched. Select No access to launch without it."); }); }
         }).start();
     }
     private EditText input(String hint, String value) { EditText e = new EditText(this); e.setSingleLine(true); e.setTextColor(TEXT); e.setHintTextColor(MUTED); e.setHint(hint); e.setText(value); return e; }
