@@ -1,7 +1,7 @@
 plugins { id 'com.android.application' }
 
 def signingFile = System.getenv('ANDROID_KEYSTORE_PATH')
-def versionMatch = (file('../../BuffStrap.Version.props').text =~ /<Version>([^<]+)<\/Version>/)
+def versionMatch = (file('../../BuffStrap.Version.props').text =~ '<Version>([^<]+)</Version>')
 if (!versionMatch.find()) throw new GradleException('Could not read BuffStrap version')
 def appVersion = versionMatch.group(1)
 android {
