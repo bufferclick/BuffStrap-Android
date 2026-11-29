@@ -18,6 +18,8 @@ import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.SeekBar;
+import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 import org.json.JSONArray;
@@ -87,14 +89,18 @@ public class MainActivity extends Activity {
         action("Launch Roblox", "Open the installed Roblox app", "➜", this::launchRoblox);
         action("Configure settings", "FastFlags and Android information", "⚙", this::showSettings);
         action("Favorites", "Save and open Roblox experiences", "☆", this::showFavorites);
-        note("Roblox is a separate app. BuffStrap does not modify the Roblox client.");
+        note("Presets are experimental. They write FastFlags only if the optional root method is enabled; Roblox may ignore them.");
+        TextView presets = text("Graphics presets", 20, TEXT); presets.setTypeface(null, Typeface.BOLD); page.addView(presets); gap(8);
+        presetSlider("Mesh detail", "Same four LOD distances as Windows BuffStrap", 0, 3, 3, "mesh");
+        presetSlider("Texture quality", "0 = lowest, 3 = highest; this does not remove all textures", 0, 3, 1, "texture");
+        presetSlider("Rendering quality", "Experimental FRM override, 1–21", 1, 21, 21, "quality");
     }
     private void launchRoblox() {
         Intent launch = getPackageManager().getLaunchIntentForPackage(ROBLOX);
         if (launch == null) {
             new AlertDialog.Builder(this).setTitle("Roblox is not installed").setMessage("Install the official Roblox app, then return to BuffStrap to launch it.").setNegativeButton("Cancel", null).setPositiveButton("Open Google Play", (d,w) -> openUri(Uri.parse("https://play.google.com/store/apps/details?id=com.roblox.client"))).show(); return;
         }
-        try { startActivity(launch); } catch (ActivityNotFoundException | SecurityException e) { message("Unable to open Roblox", "Please open or install the official Roblox app and try again."); }
+        beforeLaunch(() -> { try { startActivity(launch); } catch (ActivityNotFoundException | SecurityException e) { message("Unable to open Roblox", "Please open or install the official Roblox app and try again."); } });
     }
     private void openUri(Uri uri) {
         try { startActivity(new Intent(Intent.ACTION_VIEW, uri)); } catch (ActivityNotFoundException | SecurityException e) { message("Unable to open link", "No app is available to open this link."); }
@@ -102,18 +108,19 @@ public class MainActivity extends Activity {
     private void openPlace(String id) {
         Uri uri = Uri.parse("https://www.roblox.com/games/" + id);
         Intent intent = new Intent(Intent.ACTION_VIEW, uri).setPackage(ROBLOX);
-        try { startActivity(intent); } catch (ActivityNotFoundException | SecurityException e) { openUri(uri); }
+        beforeLaunch(() -> { try { startActivity(intent); } catch (ActivityNotFoundException | SecurityException e) { openUri(uri); } });
     }
     private void showSettings() {
         root("Settings", "Configure your Android companion");
         action("FastFlag editor", "Manage and export a local JSON list", "⚑", this::showFlags);
+        action("FastFlag access", "Optional root setup and restore", "⚿", this::showAccess);
         action("About", "Version and Android compatibility", "ⓘ", this::showAbout);
         note("Windows-only features such as client installation, mods, account sessions, Discord integration and Roblox settings cannot be controlled from this app on Android.");
     }
     private void showAbout() {
         root("About", "BuffStrap for Android · " + getVersion());
         note("Made by Buffer. BuffStrap is based on Fishstrap and Bloxstrap and is not affiliated with Roblox Corporation.");
-        note("Android isolates each app's data. BuffStrap launches the official Roblox app but cannot install or alter its client, settings or FastFlags. Roblox controls sign-in and updates.");
+        note("Android isolates each app's data. Optional root access can write a ClientAppSettings.json file, but whether Roblox reads it or honors any flag is not verified. Roblox controls sign-in and updates.");
         action("Project on GitHub", "Source, releases and issues", "↗", () -> openUri(Uri.parse("https://github.com/bufferclick/BuffStrap-Android")));
     }
     private JSONObject flags() {
@@ -122,7 +129,7 @@ public class MainActivity extends Activity {
     private void saveFlags(JSONObject flags) { prefs.edit().putString("flags", flags.toString()).apply(); }
     private void showFlags() {
         root("FastFlag editor", "Stored locally in BuffStrap");
-        note("These flags are NOT applied to Roblox on Android. Android prevents this app from changing Roblox's private files. Export is provided for use elsewhere; Roblox's own flag restrictions still apply."); gap(6);
+        note("The editor saves locally. Enable the experimental root method in FastFlag access to attempt writing these flags when launching. Roblox may ignore the file or flags."); gap(6);
         action("Add FastFlag", "Enter a name and value", "+", () -> editFlag(null));
         action("Import JSON", "Replace this list with a JSON object", "↓", this::importFlags);
         action("Export JSON", "Save the current list to a file", "↑", this::exportFlags);
@@ -132,6 +139,57 @@ public class MainActivity extends Activity {
             String key = names.optString(i); String value = String.valueOf(data.opt(key));
             action(key, value, "⚑", () -> editFlag(key));
         }
+    }
+    private static final String[] LOD = {"DFIntCSGLevelOfDetailSwitchingDistance", "DFIntCSGLevelOfDetailSwitchingDistanceL12", "DFIntCSGLevelOfDetailSwitchingDistanceL23", "DFIntCSGLevelOfDetailSwitchingDistanceL34"};
+    private void presetSlider(String title, String description, int min, int max, int defaultValue, String kind) {
+        JSONObject f = flags(); String key = kind.equals("mesh") ? LOD[0] : kind.equals("texture") ? "DFIntTextureQualityOverride" : "DFIntDebugFRMQualityLevelOverride";
+        boolean enabled = f.has(key); int initial = defaultValue;
+        if (enabled) {
+            if (kind.equals("mesh")) { int v = f.optInt(key, 1000); initial = Math.max(0, Math.min(3, v / 250 - 1)); }
+            else initial = Math.max(min, Math.min(max, f.optInt(key, defaultValue)));
+        }
+        LinearLayout card = new LinearLayout(this); card.setOrientation(LinearLayout.VERTICAL); card.setPadding(dp(16), dp(12), dp(16), dp(12)); card.setBackground(shape(CARD, Color.rgb(62,62,62))); page.addView(card); gap(8);
+        Switch toggle = new Switch(this); toggle.setText(title); toggle.setTextColor(TEXT); toggle.setTextSize(16); toggle.setChecked(enabled); card.addView(toggle);
+        TextView desc = text(description, 13, MUTED); card.addView(desc);
+        TextView value = text("Level " + initial, 13, MUTED); card.addView(value);
+        SeekBar slider = new SeekBar(this); slider.setMax(max-min); slider.setProgress(initial-min); slider.setEnabled(enabled); card.addView(slider);
+        toggle.setOnCheckedChangeListener((button, checked) -> { slider.setEnabled(checked); updatePreset(kind, checked, slider.getProgress()+min); });
+        slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) { value.setText("Level " + (progress+min)); }
+            public void onStartTrackingTouch(SeekBar bar) {}
+            public void onStopTrackingTouch(SeekBar bar) { if (toggle.isChecked()) updatePreset(kind, true, bar.getProgress()+min); }
+        });
+    }
+    private void updatePreset(String kind, boolean enabled, int level) {
+        JSONObject f = flags();
+        try {
+            if (kind.equals("mesh")) { for (int i=0; i<LOD.length; i++) { if (enabled) f.put(LOD[i], (Math.max(0, Math.min(3, level-i))+1)*250); else f.remove(LOD[i]); } }
+            else if (kind.equals("texture")) { if (enabled) { f.put("DFFlagTextureQualityOverrideEnabled", "True"); f.put("DFIntTextureQualityOverride", level); } else { f.remove("DFFlagTextureQualityOverrideEnabled"); f.remove("DFIntTextureQualityOverride"); } }
+            else { if (enabled) f.put("DFIntDebugFRMQualityLevelOverride", level); else f.remove("DFIntDebugFRMQualityLevelOverride"); }
+            saveFlags(f);
+        } catch (Exception e) { message("Could not save preset", e.getMessage()); }
+    }
+    private void showAccess() {
+        root("FastFlag access", "Experimental · root only");
+        note("Root can write the private ClientSettings file for the current Android user. Community reports disagree about whether current Roblox Android builds read it. Roblox's allowlist and updates may prevent any effect. Shizuku and patched APKs are not supported.");
+        boolean enabled = prefs.getBoolean("root_flags", false);
+        action(enabled ? "Root method: enabled" : "Root method: disabled", enabled ? "Tap to disable future writes" : "Tap to opt in", "⚿", () -> {
+            if (enabled) { prefs.edit().putBoolean("root_flags", false).apply(); showAccess(); }
+            else new AlertDialog.Builder(this).setTitle("Enable experimental root method?").setMessage("On launch, BuffStrap will request root, back up any existing ClientAppSettings.json, force-stop Roblox and replace that file. This can disrupt Roblox. It does not guarantee the flags work. Use Restore to undo it.").setNegativeButton("Cancel", null).setPositiveButton("Enable", (d,w) -> { prefs.edit().putBoolean("root_flags", true).apply(); showAccess(); }).show();
+        });
+        action("Restore original file", "Undo the root file change and disable root writes", "↶", () -> new AlertDialog.Builder(this).setTitle("Restore original file?").setMessage("Roblox will be force-stopped. This restores the file backed up before BuffStrap's first write, or removes the file BuffStrap created. Later changes to this file will be lost.").setNegativeButton("Cancel", null).setPositiveButton("Restore", (d,w) -> rootTask(true, null)).show());
+    }
+    private void beforeLaunch(Runnable launch) {
+        if (!prefs.getBoolean("root_flags", false)) { launch.run(); return; }
+        rootTask(false, launch);
+    }
+    private void rootTask(boolean restore, Runnable launch) {
+        AlertDialog progress = new AlertDialog.Builder(this).setTitle(restore ? "Restoring" : "Writing FastFlags").setMessage("Waiting for root access. Check your root manager for a permission prompt.").setCancelable(false).create(); progress.show();
+        String json = flags().toString();
+        new Thread(() -> {
+            try { String result = restore ? RootFlags.restore() : RootFlags.apply(json); runOnUiThread(() -> { progress.dismiss(); if (restore) { prefs.edit().putBoolean("root_flags", false).apply(); message("Restore", result); showAccess(); } else { Toast.makeText(this, result, Toast.LENGTH_LONG).show(); launch.run(); } }); }
+            catch (Exception e) { runOnUiThread(() -> { progress.dismiss(); message("Root operation failed", (e.getMessage() == null ? "Could not access root." : e.getMessage()) + "\n\nRoblox was not launched. Disable the root method to launch without it."); }); }
+        }).start();
     }
     private EditText input(String hint, String value) { EditText e = new EditText(this); e.setSingleLine(true); e.setTextColor(TEXT); e.setHintTextColor(MUTED); e.setHint(hint); e.setText(value); return e; }
     private void editFlag(String original) {
@@ -167,8 +225,8 @@ public class MainActivity extends Activity {
                     while ((n = in.read(buffer)) != -1) { if (bytes.size() + n > MAX_IMPORT) throw new Exception("File exceeds 1 MB."); bytes.write(buffer, 0, n); }
                 }
                 JSONObject incoming = new JSONObject(bytes.toString("UTF-8")); JSONObject normalized = new JSONObject(); Iterator<String> keys = incoming.keys();
-                while (keys.hasNext()) { String k = keys.next(); Object val = incoming.get(k); if (k.trim().isEmpty() || k.length() > 200 || val == JSONObject.NULL || val instanceof JSONObject || val instanceof JSONArray || String.valueOf(val).length() > 10000) throw new Exception("Flags must have nonempty names and scalar values."); normalized.put(k, String.valueOf(val)); }
-                new AlertDialog.Builder(this).setTitle("Replace FastFlags?").setMessage("This replaces your current local list with " + normalized.length() + " imported flags. They will not be applied to Roblox.").setNegativeButton("Cancel", null).setPositiveButton("Replace", (d,w) -> { saveFlags(normalized); showFlags(); }).show();
+                while (keys.hasNext()) { String k = keys.next(); Object val = incoming.get(k); if (k.trim().isEmpty() || k.length() > 200 || val == JSONObject.NULL || val instanceof JSONObject || val instanceof JSONArray || String.valueOf(val).length() > 10000) throw new Exception("Flags must have nonempty names and scalar values."); normalized.put(k, val); }
+                new AlertDialog.Builder(this).setTitle("Replace FastFlags?").setMessage("This replaces your current local list with " + normalized.length() + " imported flags. Roblox may ignore them.").setNegativeButton("Cancel", null).setPositiveButton("Replace", (d,w) -> { saveFlags(normalized); showFlags(); }).show();
             }
         } catch (Exception e) { message("File error", e.getMessage() == null ? "Could not read or write the file." : e.getMessage()); }
     }
