@@ -62,14 +62,13 @@ Sources: [community private path and conflicting report](https://devforum.roblox
 
 ### Download Roblox from a mirror
 
-**Download / update Roblox** uses the third-party `rbxoffsets.com` Android
-mirror after showing its version and requesting confirmation. The mirror's
-`latest` means its newest usable build with x86_64, not necessarily the newest
-Roblox release; a stale build may fail Roblox's own update or integrity checks.
-This is an **unofficial source**, not Roblox's official download service. The
-client only supports a single APK, not `.apks`/`.xapk` split bundles. If that is
-all the mirror provides, the installer explains the failure rather than
-installing an incomplete app. [Mirror API documentation](https://www.rbxoffsets.com/documents/downloads).
+**Download / update Roblox** contacts the unofficial third-party APKPure Android
+API, shows the version and asks for confirmation. It chooses the highest version
+code of the compatible standalone APKs in the API response, rather than the old
+x86-only rbxoffsets mirror. APKPure can still lag Roblox or stop serving an APK;
+this is not an official Roblox source. If the API lists a newer compatible split
+bundle but no equivalent standalone APK, BuffStrap refuses to install the older
+build instead of silently downgrading. Split bundles are not yet supported.
 
 The download goes to BuffStrap's private cache, not Downloads. Before opening
 Android's installer, BuffStrap verifies the mirror's size and SHA-256 (which only

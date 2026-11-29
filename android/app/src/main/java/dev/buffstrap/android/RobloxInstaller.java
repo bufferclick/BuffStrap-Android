@@ -28,7 +28,7 @@ import java.util.zip.ZipFile;
 /** Downloads a single APK from the user-approved third-party mirror into private cache. */
 final class RobloxInstaller {
     static final int UNKNOWN_SOURCES = 73, INSTALL_RESULT = 74;
-    private static final String INFO = "https://www.rbxoffsets.com/download/android/latest?json=1";
+    private static final String INFO = "https://tapi.pureapk.com/v3/get_app_his_version?package_name=com.roblox.client&hl=en";
     // Independently listed by APKMirror and Privacy Guides for the global package. This is
     // not an official Roblox trust statement; fail closed if Roblox rotates keys.
     private static final String ROBLOX_CERT_OLD = "44932ea35a17a267372d71b54d1a0cb3da0dca5113e94406ae2fe18090ba1477";
@@ -41,7 +41,7 @@ final class RobloxInstaller {
     private void show(String title, String detail) { if (!activity.isFinishing() && !activity.isDestroyed()) new AlertDialog.Builder(activity).setTitle(title).setMessage(detail).setPositiveButton("OK", null).show(); }
     void begin() {
         new AlertDialog.Builder(activity).setTitle("Download Roblox APK?")
-            .setMessage("BuffStrap will contact rbxoffsets.com, an unofficial third-party mirror. Its 'latest' can be older than the current Roblox release. Android will ask you to confirm installation; Roblox will appear in your installed apps. Continue?")
+            .setMessage("BuffStrap will contact APKPure, an unofficial third-party mirror. Its available version may lag behind Roblox releases. Android will ask you to confirm installation; Roblox will appear in your installed apps. Continue?")
             .setNegativeButton("Cancel", null).setPositiveButton("Check mirror", (d,w) -> lookup()).show();
     }
     private void lookup() {
@@ -52,10 +52,10 @@ final class RobloxInstaller {
                 try {
                     if (c.getResponseCode() != 200) throw new Exception("Mirror returned HTTP " + c.getResponseCode());
                     try (InputStream in = c.getInputStream(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-                        byte[] b = new byte[4096]; int n; while ((n = in.read(b)) != -1) { if (out.size() + n > 65536) throw new Exception("Mirror response too large."); out.write(b, 0, n); } json = out.toString("UTF-8");
+                        byte[] b = new byte[4096]; int n; while ((n = in.read(b)) != -1) { if (out.size() + n > 2097152) throw new Exception("Mirror response too large."); out.write(b, 0, n); } json = out.toString("UTF-8");
                     }
                 } finally { c.disconnect(); }
-                MirrorMetadata meta = MirrorMetadata.parse(json);
+                MirrorMetadata meta = MirrorMetadata.parse(json, Build.SUPPORTED_ABIS);
                 activity.runOnUiThread(() -> {
                     progress.dismiss(); if (activity.isFinishing() || activity.isDestroyed()) return;
                     try {
@@ -65,15 +65,21 @@ final class RobloxInstaller {
                             show("No newer mirrored build", "Installed Roblox: " + current.versionName + " (" + installedCode + "). Mirror: " + meta.version + " (" + meta.versionCode + "). The mirror is not newer, so BuffStrap will not attempt a downgrade."); return;
                         }
                     } catch (PackageManager.NameNotFoundException ignored) {}
-                    new AlertDialog.Builder(activity).setTitle("Mirror build " + meta.version)
-                        .setMessage(String.format(Locale.ROOT, "Download %.1f MB from the unofficial mirror? This may not be the latest Roblox version. BuffStrap checks the package name, version, mirror digest and a known signing certificate; Android verifies the APK signature when installing. If Roblox rotates its certificate or the mirror supplies a split bundle, the download will be rejected.", meta.size / 1048576.0))
+                    new AlertDialog.Builder(activity).setTitle("APKPure build " + meta.version)
+                        .setMessage(String.format(Locale.ROOT, "Download %.1f MB from APKPure? This is the newest compatible build with a usable standalone APK in its response, which may still lag Roblox releases. BuffStrap checks the package name, version, mirror digest and a known signing certificate; Android verifies the APK signature when installing. If Roblox rotates its certificate or the mirror supplies a split bundle, the download will be rejected.", meta.size / 1048576.0))
                         .setNegativeButton("Cancel", null).setPositiveButton("Download", (d,w) -> download(meta)).show();
                 });
             } catch (Exception e) { activity.runOnUiThread(() -> { progress.dismiss(); show("Mirror unavailable", safeError(e)); }); }
         }).start();
     }
     private static HttpURLConnection open(String url) throws Exception {
-        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection(); c.setConnectTimeout(20000); c.setReadTimeout(30000); c.setInstanceFollowRedirects(false); c.setRequestProperty("Accept", "application/json, application/octet-stream"); return c;
+        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection(); c.setConnectTimeout(20000); c.setReadTimeout(30000); c.setInstanceFollowRedirects(false); c.setRequestProperty("Accept", "application/json, application/octet-stream");
+        c.setRequestProperty("User-Agent", "Dalvik/2.1.0 (Linux; U; Android 13; Pixel 5); APKPure/3.20.34 (Aegon)");
+        if (url.equals(INFO)) {
+            c.setRequestProperty("Ual-Access-Businessid", "projecta");
+            c.setRequestProperty("Ual-Access-ProjectA", "{\"device_info\":{\"abis\":[\"arm64-v8a\",\"armeabi-v7a\",\"x86_64\"],\"os_ver\":\"33\",\"platform\":1,\"language\":\"en-US\"},\"host_app_info\":{\"pkg_name\":\"com.apkpure.aegon\",\"sdk_ver\":\"3.20.34\",\"version_code\":3203427,\"version_name\":\"3.20.34\"}}");
+        }
+        return c;
     }
     private void download(MirrorMetadata meta) {
         if (!downloading.compareAndSet(false, true)) { show("Download in progress", "Wait for the previous download to stop."); return; }
