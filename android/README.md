@@ -74,8 +74,9 @@ installing an incomplete app. [Mirror API documentation](https://www.rbxoffsets.
 The download goes to BuffStrap's private cache, not Downloads. Before opening
 Android's installer, BuffStrap verifies the mirror's size and SHA-256 (which only
 checks consistency with the same mirror), checks the package name, version,
-Android/CPU compatibility and pins the SHA-256 of a known Roblox signing
-certificate listed by [APKMirror](https://www.apkmirror.com/apk/roblox-corporation/roblox/roblox-2-741-1062-release/roblox-2-741-1062-android-apk-download/).
+Android/CPU compatibility and pins the SHA-256 of the Roblox signing certificates listed by
+[Privacy Guides](https://github.com/privacyguides/verified-apps/issues/4244)
+and [APKMirror](https://www.apkmirror.com/apk/roblox-corporation/roblox/roblox-2-741-1062-release/roblox-2-741-1062-android-apk-download/).
 Android's installer verifies the APK signature and asks for user approval. A
 certificate rotation or another Roblox distribution key will be rejected until
 independently verified and updated; the pin is not an official Roblox statement.

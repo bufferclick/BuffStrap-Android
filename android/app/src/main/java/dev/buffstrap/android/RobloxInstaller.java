@@ -29,9 +29,10 @@ import java.util.zip.ZipFile;
 final class RobloxInstaller {
     static final int UNKNOWN_SOURCES = 73, INSTALL_RESULT = 74;
     private static final String INFO = "https://www.rbxoffsets.com/download/android/latest?json=1";
-    // Publicly listed by APKMirror for Roblox's global Android package. This is
+    // Independently listed by APKMirror and Privacy Guides for the global package. This is
     // not an official Roblox trust statement; fail closed if Roblox rotates keys.
-    private static final String ROBLOX_CERT = "44932ea35a17a267372d71b54d1a0cb3da0dca5113e94406ae2fe18090ba1477";
+    private static final String ROBLOX_CERT_OLD = "44932ea35a17a267372d71b54d1a0cb3da0dca5113e94406ae2fe18090ba1477";
+    private static final String ROBLOX_CERT_NEW = "2bebd189e8d3106401347056c93d045b61e20e22d0c3cbed85474aeb00a3d12a";
     private final Activity activity;
     private final Runnable onInstalled;
     private File readyFile;
@@ -117,7 +118,9 @@ final class RobloxInstaller {
         if (code != meta.versionCode || !meta.version.equals(info.versionName)) throw new Exception("APK version differs from mirror metadata.");
         if (info.applicationInfo.minSdkVersion > Build.VERSION.SDK_INT) throw new Exception("This Roblox APK requires a newer Android version.");
         Signature[] signatures = Build.VERSION.SDK_INT >= 28 ? (info.signingInfo == null ? null : info.signingInfo.getApkContentsSigners()) : info.signatures;
-        if (signatures == null || signatures.length != 1 || !ROBLOX_CERT.equals(hex(MessageDigest.getInstance("SHA-256").digest(signatures[0].toByteArray())))) throw new Exception("APK signing certificate does not match the known Roblox certificate. No installation was started.");
+        if (signatures == null || signatures.length != 1) throw new Exception("APK signing information is missing or has multiple signers.");
+        String certificate = hex(MessageDigest.getInstance("SHA-256").digest(signatures[0].toByteArray()));
+        if (!ROBLOX_CERT_OLD.equals(certificate) && !ROBLOX_CERT_NEW.equals(certificate)) throw new Exception("APK signing certificate does not match a known Roblox certificate. No installation was started.");
         Set<String> nativeAbis = new HashSet<>();
         try (ZipFile zip = new ZipFile(file)) {
             java.util.Enumeration<? extends ZipEntry> entries = zip.entries();

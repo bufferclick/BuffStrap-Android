@@ -13,7 +13,8 @@ import tempfile
 import urllib.parse
 import urllib.request
 
-CERT = '44932ea35a17a267372d71b54d1a0cb3da0dca5113e94406ae2fe18090ba1477'
+CERTS = {'44932ea35a17a267372d71b54d1a0cb3da0dca5113e94406ae2fe18090ba1477',
+         '2bebd189e8d3106401347056c93d045b61e20e22d0c3cbed85474aeb00a3d12a'}
 API = 'https://www.rbxoffsets.com/download/android/latest?json=1'
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -52,8 +53,10 @@ with tempfile.TemporaryDirectory() as directory:
         raise ValueError('APK size or digest mismatch')
     sdk = Path(os.environ['ANDROID_HOME']) / 'build-tools' / '35.0.0'
     certs = subprocess.check_output([str(sdk / 'apksigner'), 'verify', '--print-certs', str(apk)], text=True, stderr=subprocess.STDOUT)
-    expected = f'Signer #1 certificate SHA-256 digest: {CERT}'
-    if expected not in certs or 'Signer #2' in certs:
+    # APK signature scheme v3.1 can use different signers on different Android
+    # versions. apksigner verifies those schemes before printing their digests.
+    actual = set(re.findall(r'^Signer(?: #\d+| \(minSdkVersion=[^\n]+\)) certificate SHA-256 digest: ([0-9a-f]{64})$', certs, re.MULTILINE))
+    if not actual or not actual.issubset(CERTS):
         print('apksigner verification details:', certs)
         raise ValueError('APK cryptographic signature or certificate mismatch')
     badging = subprocess.check_output([str(sdk / 'aapt'), 'dump', 'badging', str(apk)], text=True)
