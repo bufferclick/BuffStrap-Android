@@ -14,6 +14,14 @@ A Roblox bootstrapper based on [Fishstrap](https://github.com/fishstrap/fishstra
 
 </div>
 
+## Android companion
+
+The `android/` project builds a phone-adapted BuffStrap launcher that opens the
+installed Roblox app and saves favorite experiences. Its local FastFlag editor
+can import and export JSON, but **cannot apply flags to the separately installed
+Roblox app** because Android isolates app storage. See [android/README.md](android/README.md)
+for limitations, build instructions and release-signing setup.
+
 ## Install
 
 BuffStrap is for **64-bit Windows 10 and newer**. Download **BuffStrapSetup.exe** from the [official releases page](https://github.com/bufferclick/BuffStrap/releases/latest) and run it. Setup downloads the latest stable BuffStrap, then opens the installation wizard, where you can choose your install folder and whether to create Desktop and Start menu shortcuts. The release executables include the required .NET runtime.

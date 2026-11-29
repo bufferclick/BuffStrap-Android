@@ -1,0 +1,37 @@
+plugins { id 'com.android.application' }
+
+def signingFile = System.getenv('ANDROID_KEYSTORE_PATH')
+def versionMatch = (file('../../BuffStrap.Version.props').text =~ /<Version>([^<]+)<\/Version>/)
+if (!versionMatch.find()) throw new GradleException('Could not read BuffStrap version')
+def appVersion = versionMatch.group(1)
+android {
+    namespace 'dev.buffstrap.android'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'dev.buffstrap.android'
+        minSdk 26
+        targetSdk 35
+        versionCode (System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger()
+        versionName appVersion
+    }
+    signingConfigs {
+        release {
+            if (signingFile) {
+                storeFile file(signingFile)
+                storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('ANDROID_KEY_ALIAS')
+                keyPassword System.getenv('ANDROID_KEY_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            signingConfig signingFile ? signingConfigs.release : null
+            minifyEnabled false
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
