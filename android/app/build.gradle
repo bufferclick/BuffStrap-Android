@@ -4,6 +4,7 @@ def signingFile = System.getenv('ANDROID_KEYSTORE_PATH')
 def versionMatch = (file('../../BuffStrap.Version.props').text =~ '<Version>([^<]+)</Version>')
 if (!versionMatch.find()) throw new GradleException('Could not read BuffStrap version')
 def appVersion = versionMatch.group(1)
+def appVersionCode = (System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger()
 android {
     namespace 'dev.buffstrap.android'
     compileSdk 35
@@ -11,7 +12,7 @@ android {
         applicationId 'dev.buffstrap.android'
         minSdk 26
         targetSdk 35
-        versionCode (System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger()
+        versionCode appVersionCode
         versionName appVersion
     }
     signingConfigs {
