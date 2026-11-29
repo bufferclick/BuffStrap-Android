@@ -44,6 +44,7 @@ public class MainActivity extends Activity {
     private static final int IMPORT_FLAGS = 1, EXPORT_FLAGS = 2, MAX_IMPORT = 1024 * 1024;
     private static final int BG = Color.rgb(32, 32, 32), CARD = Color.rgb(45, 45, 45), TEXT = Color.rgb(246, 246, 246), MUTED = Color.rgb(178, 178, 178), ACCENT = Color.rgb(144, 180, 255);
     private SharedPreferences prefs;
+    private RobloxInstaller robloxInstaller;
     private LinearLayout page;
     private String screen = "home";
     private Runnable pendingShizuku;
@@ -57,6 +58,8 @@ public class MainActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         prefs = getSharedPreferences("buffstrap", MODE_PRIVATE);
+        robloxInstaller = new RobloxInstaller(this, this::launchRoblox);
+        RobloxInstaller.clearOldFiles(this);
         // Older builds only had a root switch. Do not keep requesting root on non-root phones.
         if (!prefs.contains("access_method_v2")) prefs.edit().putString("access_method_v2", "none").apply();
         Shizuku.addRequestPermissionResultListener(permissionListener);
@@ -104,8 +107,9 @@ public class MainActivity extends Activity {
         TextView top = text("BuffStrap", 14, MUTED); page.addView(top); gap(36);
         ImageView wordmark = new ImageView(this); wordmark.setImageResource(dev.buffstrap.android.R.drawable.buffstrap_wordmark); wordmark.setAdjustViewBounds(true); wordmark.setScaleType(ImageView.ScaleType.FIT_CENTER);
         LinearLayout.LayoutParams wp = new LinearLayout.LayoutParams(-1, dp(72)); wp.gravity = Gravity.CENTER; page.addView(wordmark, wp);
-        TextView version = text("Android  ·  " + getVersion(), 12, MUTED); version.setGravity(Gravity.CENTER); page.addView(version); gap(36);
-        action("Launch Roblox", "Open the installed Roblox app", "➜", this::launchRoblox);
+        TextView version = text("Android  ·  " + getVersion() + "  ·  build " + getVersionCode(), 12, MUTED); version.setGravity(Gravity.CENTER); page.addView(version); gap(36);
+        action("Launch Roblox", "Open Roblox or install it from a mirror", "➜", this::launchRoblox);
+        action("Download / update Roblox", "Unofficial mirror · Android installation required", "↓", () -> robloxInstaller.begin());
         action("Configure settings", "FastFlags and Android information", "⚙", this::showSettings);
         action("Favorites", "Save and open Roblox experiences", "☆", this::showFavorites);
         note("Presets are experimental. Choose an access method in settings; writing flags does not prove Roblox accepts them.");
@@ -117,7 +121,7 @@ public class MainActivity extends Activity {
     private void launchRoblox() {
         Intent launch = getPackageManager().getLaunchIntentForPackage(ROBLOX);
         if (launch == null) {
-            new AlertDialog.Builder(this).setTitle("Roblox is not installed").setMessage("Install the official Roblox app, then return to BuffStrap to launch it.").setNegativeButton("Cancel", null).setPositiveButton("Open Google Play", (d,w) -> openUri(Uri.parse("https://play.google.com/store/apps/details?id=com.roblox.client"))).show(); return;
+            new AlertDialog.Builder(this).setTitle("Roblox is not installed").setMessage("Download a Roblox APK from an unofficial mirror and install it with Android? Roblox will appear in your installed apps.").setNegativeButton("Cancel", null).setPositiveButton("Download APK", (d,w) -> robloxInstaller.begin()).show(); return;
         }
         beforeLaunch(() -> { try { startActivity(launch); } catch (ActivityNotFoundException | SecurityException e) { message("Unable to open Roblox", "Please open or install the official Roblox app and try again."); } });
     }
@@ -134,7 +138,7 @@ public class MainActivity extends Activity {
         action("FastFlag editor", "Manage and export a local JSON list", "⚑", this::showFlags);
         action("FastFlag access", "Choose a test method and restore", "⚿", this::showAccess);
         action("About", "Version and Android compatibility", "ⓘ", this::showAbout);
-        note("Windows-only features such as client installation, mods, account sessions, Discord integration and Roblox settings cannot be controlled from this app on Android.");
+        note("Android package installation is handled by Android. Windows-only mods, account sessions, Discord integration and Roblox settings are not supported.");
     }
     private void showAbout() {
         root("About", "BuffStrap for Android · " + getVersion());
@@ -307,7 +311,9 @@ public class MainActivity extends Activity {
         try { startActivityForResult(i, EXPORT_FLAGS); } catch (ActivityNotFoundException e) { message("Unavailable", "No document picker is available."); }
     }
     @Override protected void onActivityResult(int request, int result, Intent data) {
-        super.onActivityResult(request, result, data); if (result != RESULT_OK || data == null || data.getData() == null) return;
+        super.onActivityResult(request, result, data);
+        if (robloxInstaller.onResult(request, result)) return;
+        if (result != RESULT_OK || data == null || data.getData() == null) return;
         try {
             if (request == EXPORT_FLAGS) {
                 try (OutputStream out = getContentResolver().openOutputStream(data.getData(), "wt")) { if (out == null) throw new Exception("Cannot open the selected file."); out.write(flags().toString(2).getBytes(StandardCharsets.UTF_8)); }
@@ -349,6 +355,7 @@ public class MainActivity extends Activity {
         })); dialog.show();
     }
     private String getVersion() { try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception e) { return ""; } }
+    private long getVersionCode() { try { android.content.pm.PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0); return android.os.Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode; } catch (Exception e) { return 0; } }
     private void message(String title, String body) { new AlertDialog.Builder(this).setTitle(title).setMessage(body).setPositiveButton("OK", null).show(); }
     @Override public void onBackPressed() { if (!screen.equals("home")) showHome(); else super.onBackPressed(); }
 }

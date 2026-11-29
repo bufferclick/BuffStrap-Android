@@ -4,7 +4,7 @@ This is an Android companion, not a port of the Windows Roblox bootstrapper. It
 uses BuffStrap's logo and a phone-adapted dark launcher. It opens the installed
 `com.roblox.client`, and can save favorites by place ID and hand their official
 Roblox links to Roblox (or a browser if the installed app cannot handle them).
-Sign-in, account switching, updates and launching an experience are controlled
+Sign-in, account switching and launching an experience are controlled
 by Roblox, not BuffStrap. Roblox link handling can vary by device and app version.
 
 The FastFlag editor stores a local list and imports/exports a JSON object via the
@@ -60,12 +60,39 @@ Sources: [community private path and conflicting report](https://devforum.roblox
 [community shared-path launcher](https://github.com/al1n04ka/S-DroidStraps),
 [official Shizuku API and shell limitations](https://github.com/RikkaApps/Shizuku-API).
 
-Roblox must be installed as an Android package to launch. BuffStrap opens the
-store when it is missing; no verified direct official APK download source is
-implemented. Installing a package and its launcher icon are separate: a launcher
-may let you hide the icon, but BuffStrap cannot guarantee that on all devices.
-Windows-only features including client installation, mods, desktop integrations
-and account sessions remain unimplemented.
+### Download Roblox from a mirror
+
+**Download / update Roblox** uses the third-party `rbxoffsets.com` Android
+mirror after showing its version and requesting confirmation. The mirror's
+`latest` means its newest usable build with x86_64, not necessarily the newest
+Roblox release; a stale build may fail Roblox's own update or integrity checks.
+This is an **unofficial source**, not Roblox's official download service. The
+client only supports a single APK, not `.apks`/`.xapk` split bundles. If that is
+all the mirror provides, the installer explains the failure rather than
+installing an incomplete app. [Mirror API documentation](https://www.rbxoffsets.com/documents/downloads).
+
+The download goes to BuffStrap's private cache, not Downloads. Before opening
+Android's installer, BuffStrap verifies the mirror's size and SHA-256 (which only
+checks consistency with the same mirror), checks the package name, version,
+Android/CPU compatibility and pins the SHA-256 of a known Roblox signing
+certificate listed by [APKMirror](https://www.apkmirror.com/apk/roblox-corporation/roblox/roblox-2-741-1062-release/roblox-2-741-1062-android-apk-download/).
+Android's installer verifies the APK signature and asks for user approval. A
+certificate rotation or another Roblox distribution key will be rejected until
+independently verified and updated; the pin is not an official Roblox statement.
+Installing an update signed with a different key than your existing Roblox is
+rejected by Android. Never uninstall Roblox to force an update without backing up
+or understanding the potential loss of data.
+
+Android may ask you to allow BuffStrap to install unknown apps, then confirm the
+installation. The cached APK is removed when the install finishes or is cancelled;
+interrupted files are removed after a day or by Android's normal cache cleanup.
+Roblox **must be installed** as an Android package to run and will appear in the
+installed-app list. A launcher may let you hide its icon, but BuffStrap cannot
+guarantee that. Roblox recommends official stores for trusted installation and
+[may enforce device/app integrity](https://en.help.roblox.com/hc/en-us/articles/49648939984916-Android-Remote-Attestation),
+so a mirrored APK is not guaranteed to run. Real-device install and update testing
+is still required. Windows-only mods, desktop integrations and account sessions
+remain unimplemented.
 
 ## Build and releases
 
