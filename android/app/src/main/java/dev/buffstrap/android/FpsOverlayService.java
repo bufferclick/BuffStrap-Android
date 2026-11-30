@@ -43,7 +43,7 @@ public class FpsOverlayService extends Service {
     private volatile IFpsService sampler;
     private Shizuku.UserServiceArgs serviceArgs;
     private boolean bound, active;
-    private long lastFrame, changedAt;
+    private final FpsFreshness freshness = new FpsFreshness();
     private float downX, downY; private int startX, startY;
     private SharedPreferences prefs;
     private final ServiceConnection connection = new ServiceConnection() {
@@ -54,7 +54,7 @@ public class FpsOverlayService extends Service {
         @Override public void run() {
             if (!active) return;
             IFpsService current = sampler;
-            if (current == null || !Shizuku.pingBinder()) { if (overlay != null) overlay.setText("FPS --"); }
+            if (current == null || !Shizuku.pingBinder()) { freshness.reset(); if (overlay != null) overlay.setText("FPS --"); }
             else if (busy.compareAndSet(false, true)) {
                 worker.execute(() -> {
                     String result; try { result = current.sample(); } catch (Exception e) { result = "{}"; }
@@ -113,11 +113,9 @@ public class FpsOverlayService extends Service {
     private void update(String snapshot) {
         try {
             JSONObject json = new JSONObject(snapshot); long frame = json.getLong("newest"); double fps = json.getDouble("fps");
-            long now = SystemClock.elapsedRealtime();
-            if (frame != lastFrame) { lastFrame = frame; changedAt = now; }
-            if (changedAt == 0 || now - changedAt > 4000 || fps < 1 || fps > 360) overlay.setText("FPS --");
+            if (!freshness.accept(frame, SystemClock.elapsedRealtime()) || fps < 1 || fps > 360) overlay.setText("FPS --");
             else overlay.setText(String.format(Locale.ROOT, "FPS %.0f", fps));
-        } catch (Exception e) { overlay.setText("FPS --"); }
+        } catch (Exception e) { freshness.reset(); overlay.setText("FPS --"); }
     }
     @Override public void onDestroy() {
         active = false; handler.removeCallbacks(tick); worker.shutdownNow();
