@@ -36,7 +36,6 @@ import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
-import java.util.Iterator;
 
 /** Android companion: never modifies or impersonates the separately installed Roblox app. */
 public class MainActivity extends Activity {
@@ -110,6 +109,7 @@ public class MainActivity extends Activity {
         TextView version = text("Android  ·  " + getVersion() + "  ·  build " + getVersionCode(), 12, MUTED); version.setGravity(Gravity.CENTER); page.addView(version); gap(36);
         action("Launch Roblox", "Open Roblox or install it from a mirror", "➜", this::launchRoblox);
         action("Download / update Roblox", "Unofficial mirror · Android installation required", "↓", () -> robloxInstaller.begin());
+        action("FPS Counter", "Start or stop a small movable FPS overlay", "◉", this::fpsMenu);
         action("Configure settings", "FastFlags and Android information", "⚙", this::showSettings);
         action("Favorites", "Save and open Roblox experiences", "☆", this::showFavorites);
         note("Presets are experimental. Choose an access method in settings; writing flags does not prove Roblox accepts them.");
@@ -117,6 +117,37 @@ public class MainActivity extends Activity {
         presetSlider("Mesh detail", "Same four LOD distances as Windows BuffStrap", 0, 3, 3, "mesh");
         presetSlider("Texture quality", "0 = lowest, 3 = highest; this does not remove all textures", 0, 3, 1, "texture");
         presetSlider("Rendering quality", "Experimental FRM override, 1–21", 1, 21, 21, "quality");
+    }
+    private void fpsMenu() {
+        new AlertDialog.Builder(this).setTitle("FPS Counter")
+            .setMessage("Experimental: samples Roblox's displayed frames through Shizuku. Drag the small overlay to move it; its position is saved. It may show -- if Android does not expose Roblox frame timings. It stays visible over other apps until stopped.")
+            .setNegativeButton("Cancel", null)
+            .setNeutralButton("Stop counter", (d,w) -> { stopService(new Intent(this, FpsOverlayService.class)); Toast.makeText(this, "FPS counter stopped", Toast.LENGTH_SHORT).show(); })
+            .setPositiveButton("Start counter", (d,w) -> startFps()).show();
+    }
+    private void startFps() {
+        if (!android.provider.Settings.canDrawOverlays(this)) {
+            new AlertDialog.Builder(this).setTitle("Allow display over apps")
+                .setMessage("Android requires this permission to show the counter above Roblox. After allowing it, return here and tap Start counter again.")
+                .setNegativeButton("Cancel", null).setPositiveButton("Open settings", (d,w) -> {
+                    try { startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()))); }
+                    catch (Exception e) { message("Settings unavailable", "Allow BuffStrap to display over other apps in Android settings."); }
+                }).show(); return;
+        }
+        try {
+            if (!Shizuku.pingBinder()) { message("Start Shizuku", "Start Shizuku first; the FPS counter needs its read-only frame data access."); return; }
+            if (Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) { pendingShizuku = this::startFps; Shizuku.requestPermission(101); return; }
+            if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED && !prefs.getBoolean("fps_notification_asked", false)) {
+                prefs.edit().putBoolean("fps_notification_asked", true).apply();
+                requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 102); return;
+            }
+            startForegroundService(new Intent(this, FpsOverlayService.class));
+            Toast.makeText(this, "FPS counter starting. Drag it to move; stop it here or from its notification.", Toast.LENGTH_LONG).show();
+        } catch (Exception e) { message("FPS counter unavailable", "Check Shizuku and overlay permission, then try again."); }
+    }
+    @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(requestCode, permissions, results);
+        if (requestCode == 102) startFps(); // Notification denial does not block starting; the home menu can stop it.
     }
     private void launchRoblox() {
         Intent launch = getPackageManager().getLaunchIntentForPackage(ROBLOX);
@@ -154,7 +185,8 @@ public class MainActivity extends Activity {
         root("FastFlag editor", "Stored locally in BuffStrap");
         note("The editor saves locally. Select an experimental method in FastFlag access to attempt writing these flags when launching. Roblox may ignore the file or flags."); gap(6);
         action("Add FastFlag", "Enter a name and value", "+", () -> editFlag(null));
-        action("Import JSON", "Replace this list with a JSON object", "↓", this::importFlags);
+        action("Paste JSON", "Paste a FastFlag JSON object", "▤", this::pasteFlags);
+        action("Import JSON file", "Choose a .json file", "↓", this::importFlags);
         action("Export JSON", "Save the current list to a file", "↑", this::exportFlags);
         JSONObject data = flags(); JSONArray names = data.names();
         if (names == null) { note("No FastFlags yet."); return; }
@@ -302,6 +334,27 @@ public class MainActivity extends Activity {
             try { if (original != null) data.remove(original); data.put(n, val); saveFlags(data); dialog.dismiss(); showFlags(); } catch (Exception e) { message("Could not save", e.getMessage()); }
         })); dialog.show();
     }
+    private void pasteFlags() {
+        EditText input = new EditText(this);
+        input.setTextColor(TEXT); input.setHintTextColor(MUTED); input.setHint("Paste a JSON object here");
+        input.setSingleLine(false); input.setMinLines(8); input.setMaxLines(16);
+        input.setGravity(Gravity.TOP | Gravity.START);
+        input.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        LinearLayout form = new LinearLayout(this); form.setPadding(dp(20), 0, dp(20), 0); form.addView(input, new LinearLayout.LayoutParams(-1, -2));
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Paste FastFlag JSON").setView(form).setNegativeButton("Cancel", null).setPositiveButton("Continue", null).create();
+        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            try { JSONObject incoming = FlagImport.parse(input.getText().toString()); dialog.dismiss(); confirmImport(incoming); }
+            catch (Exception e) { input.setError(e.getMessage() == null ? "Invalid JSON" : e.getMessage()); }
+        }));
+        dialog.show();
+    }
+    private void confirmImport(JSONObject incoming) {
+        new AlertDialog.Builder(this).setTitle("Import " + incoming.length() + " flags?")
+            .setMessage("Merge adds these flags and replaces matching names. Replace removes your current list first. Roblox may ignore unsupported flags.")
+            .setNegativeButton("Cancel", null)
+            .setNeutralButton("Replace", (d,w) -> { saveFlags(incoming); showFlags(); })
+            .setPositiveButton("Merge", (d,w) -> { try { saveFlags(FlagImport.merge(flags(), incoming)); showFlags(); } catch (Exception e) { message("Import failed", String.valueOf(e.getMessage())); } }).show();
+    }
     private void importFlags() {
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("application/json").addCategory(Intent.CATEGORY_OPENABLE);
         try { startActivityForResult(i, IMPORT_FLAGS); } catch (ActivityNotFoundException e) { message("Unavailable", "No document picker is available."); }
@@ -324,9 +377,7 @@ public class MainActivity extends Activity {
                     if (in == null) throw new Exception("Cannot open the selected file."); byte[] buffer = new byte[4096]; int n;
                     while ((n = in.read(buffer)) != -1) { if (bytes.size() + n > MAX_IMPORT) throw new Exception("File exceeds 1 MB."); bytes.write(buffer, 0, n); }
                 }
-                JSONObject incoming = new JSONObject(bytes.toString("UTF-8")); JSONObject normalized = new JSONObject(); Iterator<String> keys = incoming.keys();
-                while (keys.hasNext()) { String k = keys.next(); Object val = incoming.get(k); if (k.trim().isEmpty() || k.length() > 200 || val == JSONObject.NULL || val instanceof JSONObject || val instanceof JSONArray || String.valueOf(val).length() > 10000) throw new Exception("Flags must have nonempty names and scalar values."); normalized.put(k, val); }
-                new AlertDialog.Builder(this).setTitle("Replace FastFlags?").setMessage("This replaces your current local list with " + normalized.length() + " imported flags. Roblox may ignore them.").setNegativeButton("Cancel", null).setPositiveButton("Replace", (d,w) -> { saveFlags(normalized); showFlags(); }).show();
+                confirmImport(FlagImport.parse(bytes.toString("UTF-8")));
             }
         } catch (Exception e) { message("File error", e.getMessage() == null ? "Could not read or write the file." : e.getMessage()); }
     }

@@ -60,6 +60,33 @@ Sources: [community private path and conflicting report](https://devforum.roblox
 [community shared-path launcher](https://github.com/al1n04ka/S-DroidStraps),
 [official Shizuku API and shell limitations](https://github.com/RikkaApps/Shizuku-API).
 
+### Paste FastFlags
+
+In **Configure settings → FastFlag editor → Paste JSON**, paste a JSON object.
+Choose **Merge** to retain existing flags (matching names are replaced), or
+**Replace** to discard the old list. The file picker remains available. Invalid,
+nested, null, excessively large, or non-object input is rejected without changing
+your flags. Values are still applied only when an enabled access method writes
+them. Importing a flag does not mean Roblox will accept it.
+
+### Experimental FPS counter
+
+Use **FPS Counter** on the home screen, start Shizuku and grant overlay permission.
+Drag the compact label to move it; BuffStrap stores its position across restarts and
+scales it after screen rotation. Stop it from the home menu or its notification.
+The monitor stays visible over other apps while running and uses a foreground
+service; no screen recording or game modification is performed. Notification
+permission is optional; use the home menu to stop it if notifications are denied.
+
+Through Shizuku, a read-only service finds Roblox SurfaceView layers and samples
+SurfaceFlinger actual-present timestamps. This estimates the selected layer's
+presented FPS, **not** the display refresh rate or an engine instrumentation
+counter. It can show `FPS --` if access, matching layers, or fresh frames are
+unavailable; it may measure a non-game Roblox surface. Samsung/device and Roblox
+compatibility, overlay behavior and accuracy have not been tested on-device.
+The Android platform does not expose a universal public API for another app's
+in-game FPS. The counter is not a guarantee of accuracy or performance gains.
+
 ### Download Roblox from a mirror
 
 **Download / update Roblox** contacts the unofficial third-party APKPure Android
